@@ -34,6 +34,7 @@ jobs:
           JAVA_HOME: /usr/lib/jvm/temurin-17-jdk-amd64
           GRADLE_OPTS: "-Dorg.gradle.daemon=false"
         run: |
+          set -o pipefail
           # Pass 1: let Buildozer create its directory structure and download commandlinetools
           buildozer android debug || true
 
@@ -54,17 +55,24 @@ jobs:
           ls -la "$SDK_DIR/build-tools/"
           ls -la "$SDK_DIR/build-tools/34.0.0/aidl"
 
-          # Pass 2: run the real build
-          yes | buildozer -v android debug
+          # Pass 2: run the real build and save log
+          yes | buildozer -v android debug 2>&1 | tee buildozer.log
+
+      - name: Show real Buildozer error
+        if: failure()
+        run: |
+          grep -nE "Command failed|FAILURE:|error:|Exception|Traceback|pygame" buildozer.log | tail -n 30 || true
 
       - name: Upload APK artifact
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: linger-car-apk
           path: bin/*.apk
 
-             - name: Show real Buildozer error
-     if: failure()
-     run: |
-       grep -nE "Command failed|FAILURE:|error:|Exception|Traceback|pygame" buildozer.log | tail -n 30 || true
-
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linger-car-build-log
+          path: buildozer.log
