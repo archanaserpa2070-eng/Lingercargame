@@ -35,33 +35,41 @@ jobs:
           GRADLE_OPTS: "-Dorg.gradle.daemon=false"
         run: |
           set -o pipefail
+          LOG_FILE="$GITHUB_WORKSPACE/buildozer.log"
+          : > "$LOG_FILE"
+
           # Pass 1: let Buildozer create its directory structure and download commandlinetools
-          buildozer android debug || true
+          buildozer android debug 2>&1 | tee -a "$LOG_FILE" || true
 
           SDK_DIR=/home/runner/.buildozer/android/platform/android-sdk
           mkdir -p "$SDK_DIR/build-tools" "$SDK_DIR/platforms" "$SDK_DIR/licenses"
 
           # Accept licenses directly inside Buildozer's SDK root
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" --licenses || true
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" --licenses 2>&1 | tee -a "$LOG_FILE" || true
 
           # Install ONLY platforms;android-34 and build-tools;34.0.0 into Buildozer's SDK root
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" "platforms;android-34" "build-tools;34.0.0"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" "platforms;android-34" "build-tools;34.0.0" 2>&1 | tee -a "$LOG_FILE"
 
           # Remove any other build-tools folders so Buildozer only sees 34.0.0
           find "$SDK_DIR/build-tools" -mindepth 1 -maxdepth 1 ! -name "34.0.0" -exec rm -rf {} +
           chmod -R +x "$SDK_DIR/build-tools/34.0.0"
 
           # Confirm aidl is right where Buildozer expects it
-          ls -la "$SDK_DIR/build-tools/"
-          ls -la "$SDK_DIR/build-tools/34.0.0/aidl"
+          ls -la "$SDK_DIR/build-tools/" 2>&1 | tee -a "$LOG_FILE"
+          ls -la "$SDK_DIR/build-tools/34.0.0/aidl" 2>&1 | tee -a "$LOG_FILE"
 
           # Pass 2: run the real build and save log
-          yes | buildozer -v android debug 2>&1 | tee buildozer.log
+          yes | buildozer -v android debug 2>&1 | tee -a "$LOG_FILE"
 
       - name: Show real Buildozer error
         if: failure()
         run: |
-          grep -nE "Command failed|FAILURE:|error:|Exception|Traceback|pygame" buildozer.log | tail -n 30 || true
+          LOG_FILE="$GITHUB_WORKSPACE/buildozer.log"
+          if [ -f "$LOG_FILE" ]; then
+            grep -nE "Command failed|FAILURE:|error:|Exception|Traceback|pygame" "$LOG_FILE" | tail -n 30 || true
+          else
+            echo "No buildozer.log found at $LOG_FILE"
+          fi
 
       - name: Upload APK artifact
         if: success()
@@ -76,3 +84,4 @@ jobs:
         with:
           name: linger-car-build-log
           path: buildozer.log
+          if-no-files-found: ignore
