@@ -39,6 +39,8 @@ jobs:
       - name: Build Android APK
         env:
           JAVA_HOME: /usr/lib/jvm/temurin-17-jdk-amd64
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
           GRADLE_OPTS: "-Dorg.gradle.daemon=false"
         run: |
           buildozer android debug || true
@@ -47,9 +49,11 @@ jobs:
           cp -r "$ANDROID_HOME/build-tools/"* "$SDK_DIR/build-tools/" 2>/dev/null || true
           cp -r "$ANDROID_HOME/platforms/"* "$SDK_DIR/platforms/" 2>/dev/null || true
           cp -r "$ANDROID_HOME/licenses/"* "$SDK_DIR/licenses/" 2>/dev/null || true
+          if [ -d "$SDK_DIR/build-tools/34.0.0" ] && [ ! -e "$SDK_DIR/build-tools/38.0.0rc2" ]; then
+            ln -s "$SDK_DIR/build-tools/34.0.0" "$SDK_DIR/build-tools/38.0.0rc2"
+          fi
           chmod -R +x "$SDK_DIR/build-tools/" 2>/dev/null || true
-          ls -la "$SDK_DIR/build-tools/"
-          export PATH="$SDK_DIR/build-tools/34.0.0:$PATH"
+          which aidl || find "$SDK_DIR/build-tools" -name aidl 2>/dev/null || true
           buildozer android debug
 
       - name: Upload APK artifact
