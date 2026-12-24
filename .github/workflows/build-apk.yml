@@ -62,3 +62,9 @@ jobs:
         with:
           name: linger-car-apk
           path: bin/*.apk
+
+             - name: Show real Buildozer error
+     if: failure()
+     run: |
+       grep -nE "Command failed|FAILURE:|error:|Exception|Traceback|pygame" buildozer.log | tail -n 30 || true
+
