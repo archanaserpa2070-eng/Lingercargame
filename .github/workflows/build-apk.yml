@@ -29,32 +29,33 @@ jobs:
           python -m pip install --upgrade pip wheel setuptools
           pip install --upgrade buildozer cython==0.29.36
 
-      - name: Prepare Android SDK 34 and build-tools 34.0.0
-        env:
-          JAVA_HOME: /usr/lib/jvm/temurin-17-jdk-amd64
-        run: |
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-34" "build-tools;34.0.0"
-
       - name: Build Android APK
         env:
           JAVA_HOME: /usr/lib/jvm/temurin-17-jdk-amd64
-          ANDROID_HOME: /usr/local/lib/android/sdk
-          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
           GRADLE_OPTS: "-Dorg.gradle.daemon=false"
         run: |
+          # Pass 1: let Buildozer create its directory structure and download commandlinetools
           buildozer android debug || true
+
           SDK_DIR=/home/runner/.buildozer/android/platform/android-sdk
           mkdir -p "$SDK_DIR/build-tools" "$SDK_DIR/platforms" "$SDK_DIR/licenses"
-          cp -r "$ANDROID_HOME/build-tools/"* "$SDK_DIR/build-tools/" 2>/dev/null || true
-          cp -r "$ANDROID_HOME/platforms/"* "$SDK_DIR/platforms/" 2>/dev/null || true
-          cp -r "$ANDROID_HOME/licenses/"* "$SDK_DIR/licenses/" 2>/dev/null || true
-          if [ -d "$SDK_DIR/build-tools/34.0.0" ] && [ ! -e "$SDK_DIR/build-tools/38.0.0rc2" ]; then
-            ln -s "$SDK_DIR/build-tools/34.0.0" "$SDK_DIR/build-tools/38.0.0rc2"
-          fi
-          chmod -R +x "$SDK_DIR/build-tools/" 2>/dev/null || true
-          which aidl || find "$SDK_DIR/build-tools" -name aidl 2>/dev/null || true
-          buildozer android debug
+
+          # Accept licenses directly inside Buildozer's SDK root
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" --licenses || true
+
+          # Install ONLY platforms;android-34 and build-tools;34.0.0 into Buildozer's SDK root
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" "platforms;android-34" "build-tools;34.0.0"
+
+          # Remove any other build-tools folders so Buildozer only sees 34.0.0
+          find "$SDK_DIR/build-tools" -mindepth 1 -maxdepth 1 ! -name "34.0.0" -exec rm -rf {} +
+          chmod -R +x "$SDK_DIR/build-tools/34.0.0"
+
+          # Confirm aidl is right where Buildozer expects it
+          ls -la "$SDK_DIR/build-tools/"
+          ls -la "$SDK_DIR/build-tools/34.0.0/aidl"
+
+          # Pass 2: run the real build
+          yes | buildozer -v android debug
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
