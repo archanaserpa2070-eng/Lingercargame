@@ -2,7 +2,6 @@
 title = Linger Car
 package.name = lingercar
 package.domain = org.amshulama
-icon.filename = %(source.dir)s/icon.png
 
 source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,json,dat,ttf,otf,wav,ogg,mp3
