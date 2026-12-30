@@ -18,121 +18,25 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: Install system dependencies and Java 17
+      - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
-            openjdk-17-jdk \
-            git \
-            zip \
-            unzip \
-            autoconf \
-            libtool \
-            pkg-config \
-            zlib1g-dev \
-            libncurses5-dev \
-            libncursesw5-dev \
-            libtinfo5 \
-            cmake \
-            libffi-dev \
-            libssl-dev \
-            curl
-
-      - name: Cache Buildozer
-        uses: actions/cache@v4
-        with:
-          path: .buildozer
-          key: buildozer-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
-          restore-keys: |
-            buildozer-${{ runner.os }}-
+          sudo apt-get install -y --no-install-recommends \
+            git zip unzip openjdk-17-jdk python3-pip autoconf libtool \
+            pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev \
+            libtinfo5 cmake libffi-dev libssl-dev
 
       - name: Install Buildozer and Cython
         run: |
-          python -m pip install --upgrade pip
+          pip install --upgrade pip
           pip install buildozer cython==0.29.33
-
-      - name: Install Android SDK components
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          JAVA_17_HOME="/usr/lib/jvm/java-17-openjdk-amd64"
-
-          if [ ! -d "$JAVA_17_HOME" ]; then
-            echo "ERROR: Java 17 directory not found."
-            ls -la /usr/lib/jvm/
-            exit 1
-          fi
-
-          export JAVA_HOME="$JAVA_17_HOME"
-          export PATH="$JAVA_HOME/bin:$PATH"
-
-          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
-          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
-
-          java -version
-
-          SDK_ROOT="/home/runner/.buildozer/android/platform/android-sdk"
-          CMDLINE_DIR="$SDK_ROOT/cmdline-tools/latest"
-          CMDLINE_BIN="$CMDLINE_DIR/bin"
-          SDKMANAGER="$CMDLINE_BIN/sdkmanager"
-
-          if [ ! -f "$SDKMANAGER" ]; then
-            mkdir -p "$SDK_ROOT/cmdline-tools"
-            mkdir -p /tmp/cmdline-tmp
-
-            curl -fsSL -o /tmp/cmdline-tools.zip \
-              "https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip"
-
-            echo "4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583  /tmp/cmdline-tools.zip" | sha256sum -c -
-
-            unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tmp
-
-            if [ -d /tmp/cmdline-tmp/cmdline-tools ]; then
-              SRC_DIR="/tmp/cmdline-tmp/cmdline-tools"
-            else
-              SRC_DIR="/tmp/cmdline-tmp"
-            fi
-
-            rm -rf "$CMDLINE_DIR"
-            mkdir -p "$CMDLINE_DIR"
-            cp -a "$SRC_DIR/." "$CMDLINE_DIR/"
-            rm -rf /tmp/cmdline-tmp /tmp/cmdline-tools.zip
-          fi
-
-          mkdir -p "$SDK_ROOT/tools/bin"
-          printf '#!/usr/bin/env bash\nexec "%s" "$@"\n' "$SDKMANAGER" > "$SDK_ROOT/tools/bin/sdkmanager"
-          chmod +x "$SDK_ROOT/tools/bin/sdkmanager"
-
-          set +e
-          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
-            "platform-tools" \
-            "platforms;android-33" \
-            "build-tools;34.0.0"
-          SDK_STATUS=${PIPESTATUS[1]}
-          set -e
-
-          test "$SDK_STATUS" -eq 0
 
       - name: Build APK with Buildozer
         run: |
-          buildozer -v android debug
-
-      - name: Upload build log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: linger-car-build-log
-          path: |
-            .buildozer/android/platform/build-*/dists/*/build.log
-            .buildozer/android/platform/build-*/build.log
-          include-hidden-files: true
-          if-no-files-found: warn
+          yes | buildozer -v android debug
 
       - name: Upload APK artifact
-        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: linger-car-apk
           path: bin/*.apk
-          if-no-files-found: ignore
