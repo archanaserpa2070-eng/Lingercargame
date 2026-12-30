@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
@@ -56,6 +56,22 @@ jobs:
         run: |
           set -euo pipefail
 
+          JAVA_17_HOME="/usr/lib/jvm/java-17-openjdk-amd64"
+
+          if [ ! -d "$JAVA_17_HOME" ]; then
+            echo "ERROR: Java 17 directory not found."
+            ls -la /usr/lib/jvm/
+            exit 1
+          fi
+
+          export JAVA_HOME="$JAVA_17_HOME"
+          export PATH="$JAVA_HOME/bin:$PATH"
+
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+
+          java -version
+
           SDK_ROOT="/home/runner/.buildozer/android/platform/android-sdk"
           CMDLINE_DIR="$SDK_ROOT/cmdline-tools/latest"
           CMDLINE_BIN="$CMDLINE_DIR/bin"
@@ -85,10 +101,7 @@ jobs:
           fi
 
           mkdir -p "$SDK_ROOT/tools/bin"
-          cat <<'EOF' > "$SDK_ROOT/tools/bin/sdkmanager"
-          #!/usr/bin/env bash
-          exec "/home/runner/.buildozer/android/platform/android-sdk/cmdline-tools/latest/bin/sdkmanager" "$@"
-          EOF
+          printf '#!/usr/bin/env bash\nexec "%s" "$@"\n' "$SDKMANAGER" > "$SDK_ROOT/tools/bin/sdkmanager"
           chmod +x "$SDK_ROOT/tools/bin/sdkmanager"
 
           set +e
