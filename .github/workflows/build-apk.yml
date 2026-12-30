@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
 
     steps:
       - name: Checkout repository
@@ -17,6 +17,26 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.10'
+
+      - name: Install system dependencies and Java 17
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            openjdk-17-jdk \
+            git \
+            zip \
+            unzip \
+            autoconf \
+            libtool \
+            pkg-config \
+            zlib1g-dev \
+            libncurses5-dev \
+            libncursesw5-dev \
+            libtinfo5 \
+            cmake \
+            libffi-dev \
+            libssl-dev \
+            curl
 
       - name: Cache Buildozer
         uses: actions/cache@v4
@@ -34,25 +54,53 @@ jobs:
       - name: Install Android SDK components
         shell: bash
         run: |
-          set -o pipefail
+          set -euo pipefail
+
           SDK_ROOT="/home/runner/.buildozer/android/platform/android-sdk"
-
-          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
-
-          if [ ! -f "$SDKMANAGER" ]; then
-            SDKMANAGER="$SDK_ROOT/tools/bin/sdkmanager"
-          fi
+          CMDLINE_DIR="$SDK_ROOT/cmdline-tools/latest"
+          CMDLINE_BIN="$CMDLINE_DIR/bin"
+          SDKMANAGER="$CMDLINE_BIN/sdkmanager"
 
           if [ ! -f "$SDKMANAGER" ]; then
-            echo "sdkmanager not found at expected locations."
-            find "$SDK_ROOT" -name sdkmanager -type f 2>/dev/null || true
-            exit 1
+            mkdir -p "$SDK_ROOT/cmdline-tools"
+            mkdir -p /tmp/cmdline-tmp
+
+            curl -fsSL -o /tmp/cmdline-tools.zip \
+              "https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip"
+
+            echo "4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583  /tmp/cmdline-tools.zip" | sha256sum -c -
+
+            unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tmp
+
+            if [ -d /tmp/cmdline-tmp/cmdline-tools ]; then
+              SRC_DIR="/tmp/cmdline-tmp/cmdline-tools"
+            else
+              SRC_DIR="/tmp/cmdline-tmp"
+            fi
+
+            rm -rf "$CMDLINE_DIR"
+            mkdir -p "$CMDLINE_DIR"
+            cp -a "$SRC_DIR/." "$CMDLINE_DIR/"
+            rm -rf /tmp/cmdline-tmp /tmp/cmdline-tools.zip
           fi
 
+          # Wrapper at Buildozer's legacy path so relative paths resolve cleanly.
+          mkdir -p "$SDK_ROOT/tools/bin"
+          cat > "$SDK_ROOT/tools/bin/sdkmanager" <<EOF
+#!/bin/bash
+exec "$SDKMANAGER" "\$@"
+EOF
+          chmod +x "$SDK_ROOT/tools/bin/sdkmanager"
+
+          set +e
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
             "platform-tools" \
             "platforms;android-33" \
-            "build-tools;34.0.0" || test "${PIPESTATUS[1]}" -eq 0
+            "build-tools;34.0.0"
+          SDK_STATUS=${PIPESTATUS[1]}
+          set -e
+
+          test "$SDK_STATUS" -eq 0
 
       - name: Build APK with Buildozer
         run: |
