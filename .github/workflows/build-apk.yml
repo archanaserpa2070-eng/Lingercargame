@@ -31,6 +31,29 @@ jobs:
           python -m pip install --upgrade pip
           pip install buildozer cython==0.29.33
 
+      - name: Install Android SDK components
+        shell: bash
+        run: |
+          set -o pipefail
+          SDK_ROOT="/home/runner/.buildozer/android/platform/android-sdk"
+
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+
+          if [ ! -f "$SDKMANAGER" ]; then
+            SDKMANAGER="$SDK_ROOT/tools/bin/sdkmanager"
+          fi
+
+          if [ ! -f "$SDKMANAGER" ]; then
+            echo "sdkmanager not found at expected locations."
+            find "$SDK_ROOT" -name sdkmanager -type f 2>/dev/null || true
+            exit 1
+          fi
+
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
+            "platform-tools" \
+            "platforms;android-33" \
+            "build-tools;34.0.0" || test "${PIPESTATUS[1]}" -eq 0
+
       - name: Build APK with Buildozer
         run: |
           buildozer -v android debug
