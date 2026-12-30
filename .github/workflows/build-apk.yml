@@ -84,12 +84,11 @@ jobs:
             rm -rf /tmp/cmdline-tmp /tmp/cmdline-tools.zip
           fi
 
-          # Wrapper at Buildozer's legacy path so relative paths resolve cleanly.
           mkdir -p "$SDK_ROOT/tools/bin"
-          cat > "$SDK_ROOT/tools/bin/sdkmanager" <<EOF
-#!/bin/bash
-exec "$SDKMANAGER" "\$@"
-EOF
+          cat <<'EOF' > "$SDK_ROOT/tools/bin/sdkmanager"
+          #!/usr/bin/env bash
+          exec "/home/runner/.buildozer/android/platform/android-sdk/cmdline-tools/latest/bin/sdkmanager" "$@"
+          EOF
           chmod +x "$SDK_ROOT/tools/bin/sdkmanager"
 
           set +e
